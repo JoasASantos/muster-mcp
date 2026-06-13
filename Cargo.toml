@@ -1,0 +1,31 @@
+[package]
+name = "muster"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "muster"
+path = "src/lib.rs"
+
+[[bin]]
+name = "muster-mcp"
+path = "src/bin/mcp.rs"
+
+[features]
+# Optional: a real LLM provider (Anthropic Messages API) for the worker fleet.
+# Off by default so the core stays lean and the build is offline-friendly.
+anthropic = ["dep:reqwest"]
+
+[dependencies]
+async-trait = "0.1.89"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.150"
+sha2 = "0.11.0"
+thiserror = "2.0.18"
+tokio = { version = "1.52.3", features = ["rt-multi-thread", "sync", "macros", "time", "io-std", "io-util"] }
+
+# Only pulled in with `--features anthropic`. rustls avoids a system OpenSSL dep.
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
+
+[dev-dependencies]
+tokio = { version = "1.52.3", features = ["test-util"] }

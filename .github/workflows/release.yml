@@ -1,0 +1,82 @@
+name: release
+
+# Cuts a GitHub Release with prebuilt `muster-mcp` binaries for Linux, macOS,
+# and Windows whenever a `v*` tag is pushed. Built natively per platform (no
+# cross-compilation) with the `anthropic` feature so the released binary can
+# talk to a real model out of the box.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: macos-13
+            target: x86_64-apple-darwin
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      # aws-lc-rs (rustls crypto backend) needs nasm to build on Windows MSVC.
+      - name: Install nasm (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/setup-nasm@v1
+
+      - name: Build
+        run: cargo build --release --features anthropic --target ${{ matrix.target }} --bin muster-mcp
+
+      - name: Package (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          name="muster-mcp-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          tar -C "target/${{ matrix.target }}/release" -czf "${name}.tar.gz" muster-mcp
+          echo "ASSET=${name}.tar.gz" >> "$GITHUB_ENV"
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          name="muster-mcp-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          7z a "${name}.zip" "./target/${{ matrix.target }}/release/muster-mcp.exe"
+          echo "ASSET=${name}.zip" >> "$GITHUB_ENV"
+
+      - name: Attach to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.ASSET }}
+          generate_release_notes: true
+          body: |
+            Prebuilt `muster-mcp` binaries for Linux, macOS, and Windows.
+
+            Download the archive for your platform, extract `muster-mcp`, put it
+            somewhere on your PATH, then register it with Claude Code:
+
+            ```sh
+            claude mcp add --scope user muster -- /absolute/path/to/muster-mcp
+            ```
+
+            See the README for full setup, an example prompt, and what the
+            dedup / budget guarantees buy you.
